@@ -53,10 +53,10 @@ public final class ShooterConstants {
   public static final Angle kHoodFarPosition = Rotations.of(2.53);
   public static final Angle kHoodFeedPosition = Rotations.of(3.50);
 
-  // Slot 0 gains from Mirage's ShooterConstants.
+  // Slot 0 gains (kP/kS from Mirage; kD added so the hood settles without oscillation).
   public static final double kHoodP = 13.0;
   public static final double kHoodI = 0.0;
-  public static final double kHoodD = 0.0;
+  public static final double kHoodD = 0.8;
   public static final double kHoodS = 0.25;
 
   public static final Current kHoodStatorLimit = Amps.of(40.0);
