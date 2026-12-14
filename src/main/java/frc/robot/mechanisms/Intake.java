@@ -251,8 +251,10 @@ public final class Intake implements Mechanism {
             .withReverseSoftLimitEnable(true));
 
     config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kPivotGearRatio));
-    config.apply(new MotorOutputConfigs().withInverted(kPivotInverted));
-    m_pivotMotor.setNeutralMode(NeutralModeValue.Brake);
+    config.apply(
+        new MotorOutputConfigs()
+            .withInverted(kPivotInverted)
+            .withNeutralMode(NeutralModeValue.Brake));
   }
 
   private void rollerConfigs() {
@@ -266,7 +268,9 @@ public final class Intake implements Mechanism {
             .withSupplyCurrentLimitEnable(true));
 
     config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kRollerGearRatio));
-    config.apply(new MotorOutputConfigs().withInverted(kRollerInverted));
-    m_rollerMotor.setNeutralMode(NeutralModeValue.Coast);
+    config.apply(
+        new MotorOutputConfigs()
+            .withInverted(kRollerInverted)
+            .withNeutralMode(NeutralModeValue.Coast));
   }
 }

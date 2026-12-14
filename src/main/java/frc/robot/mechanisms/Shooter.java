@@ -329,8 +329,10 @@ public final class Shooter implements Mechanism {
             .withKV(kFlywheelV));
 
     config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kFlywheelGearRatio));
-    config.apply(new MotorOutputConfigs().withInverted(kFlywheelInverted));
-    m_roller.setNeutralMode(NeutralModeValue.Coast);
+    config.apply(
+        new MotorOutputConfigs()
+            .withInverted(kFlywheelInverted)
+            .withNeutralMode(NeutralModeValue.Coast));
   }
 
   private void hoodConfigs() {
@@ -358,7 +360,9 @@ public final class Shooter implements Mechanism {
             .withKS(kHoodS));
 
     config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kHoodGearRatio));
-    config.apply(new MotorOutputConfigs().withInverted(kHoodInverted));
-    m_hood.setNeutralMode(NeutralModeValue.Brake);
+    config.apply(
+        new MotorOutputConfigs()
+            .withInverted(kHoodInverted)
+            .withNeutralMode(NeutralModeValue.Brake));
   }
 }

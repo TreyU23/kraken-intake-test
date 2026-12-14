@@ -390,8 +390,10 @@ public final class Turret implements Mechanism {
             .withPeakForwardVoltage(kPeakForwardVolts.in(Volts))
             .withPeakReverseVoltage(kPeakReverseVolts.in(Volts)));
 
-    config.apply(new MotorOutputConfigs().withInverted(kMotorInverted));
-    m_motor.setNeutralMode(NeutralModeValue.Brake);
+    config.apply(
+        new MotorOutputConfigs()
+            .withInverted(kMotorInverted)
+            .withNeutralMode(NeutralModeValue.Brake));
   }
 
   private void cancoderConfigs() {
