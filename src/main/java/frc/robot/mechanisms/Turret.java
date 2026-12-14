@@ -28,8 +28,6 @@ import com.ctre.phoenix6.signals.NeutralModeValue;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
 import frc.robot.constants.TurretConstants;
 import frc.robot.constants.TurretConstants.CANCoder;
-import yams.units.EasyCRT;
-import yams.units.EasyCRTConfig;
 
 @Logged()
 public class Turret implements Mechanism {
