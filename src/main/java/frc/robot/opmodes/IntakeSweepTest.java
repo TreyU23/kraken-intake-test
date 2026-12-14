@@ -20,7 +20,7 @@ public class IntakeSweepTest implements OpMode {
   private final Trigger m_enabled = new Trigger(RobotState::isEnabled);
 
   public IntakeSweepTest(Robot robot) {
-    m_enabled.onTrue(sweep(robot.intake));
+    m_enabled.onTrue(sweep(robot.getRobotContainer().getIntake()));
   }
 
   private static Command sweep(Intake intake) {

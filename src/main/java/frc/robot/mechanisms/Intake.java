@@ -6,10 +6,12 @@ import static org.wpilib.units.Units.Degrees;
 import static org.wpilib.units.Units.Rotations;
 import static org.wpilib.units.Units.Volts;
 
-import com.ctre.phoenix6.BaseStatusSignal;
-import com.ctre.phoenix6.StatusCode;
-import com.ctre.phoenix6.StatusSignal;
-import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.FeedbackConfigs;
+import com.ctre.phoenix6.configs.MotorOutputConfigs;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.SoftwareLimitSwitchConfigs;
+import com.ctre.phoenix6.configs.TalonFXConfigurator;
 import com.ctre.phoenix6.controls.PositionVoltage;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
@@ -22,35 +24,22 @@ import org.wpilib.framework.RobotBase;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.telemetry.TelemetryTable;
 import org.wpilib.units.measure.Angle;
-import org.wpilib.units.measure.AngularVelocity;
-import org.wpilib.units.measure.Current;
 import org.wpilib.units.measure.Voltage;
 import org.wpilib.util.Alert;
 
 /**
- * Intake with a pivot (closed-loop position) and a roller (open-loop voltage), each driven by a
- * Kraken X60.
- *
- * <p>Every command here requires this mechanism, so only one runs at a time. That works because
- * the TalonFX keeps running its last control request after a command ends: once the pivot reaches
- * a setpoint, it keeps holding it on-board while other intake commands (or the idle command) run,
- * since none of them touch the pivot unless they're moving it somewhere new.
+ * Intake mechanism with a closed-loop position pivot and an open-loop voltage roller, each driven
+ * by a Kraken X60, using Commands v3.
  */
 public final class Intake implements Mechanism {
   private final TalonFX m_pivotMotor = new TalonFX(kPivotMotorId, kCANBus);
   private final TalonFX m_rollerMotor = new TalonFX(kRollerMotorId, kCANBus);
 
-  private final PositionVoltage m_pivotRequest = new PositionVoltage(0).withSlot(0);
-  private final VoltageOut m_rollerRequest = new VoltageOut(0);
+  private final PositionVoltage m_pvRequest = new PositionVoltage(0.0);
+  private final VoltageOut m_voRequest = new VoltageOut(0.0);
 
-  private final StatusSignal<Angle> m_pivotPosition = m_pivotMotor.getPosition();
-  private final StatusSignal<AngularVelocity> m_pivotVelocity = m_pivotMotor.getVelocity();
-  private final StatusSignal<Voltage> m_pivotVoltage = m_pivotMotor.getMotorVoltage();
-  private final StatusSignal<Current> m_pivotCurrent = m_pivotMotor.getStatorCurrent();
-  private final StatusSignal<Angle> m_rollerPosition = m_rollerMotor.getPosition();
-  private final StatusSignal<AngularVelocity> m_rollerVelocity = m_rollerMotor.getVelocity();
-  private final StatusSignal<Voltage> m_rollerVoltage = m_rollerMotor.getMotorVoltage();
-  private final StatusSignal<Current> m_rollerCurrent = m_rollerMotor.getStatorCurrent();
+  private double m_setPosition = kPivotStartingAngle.in(Rotations);
+  private double m_setVoltage = 0.0;
 
   private final Alert m_pivotTimeoutAlert =
       new Alert(
@@ -59,91 +48,131 @@ public final class Intake implements Mechanism {
           Alert.Level.MEDIUM);
 
   private final TelemetryTable m_telemetry = Telemetry.getTable("Intake");
-
-  /** Physics model for the two Krakens; null on a real robot. */
   private final IntakeSim m_sim;
 
   public Intake() {
-    applyConfig(m_pivotMotor, pivotConfig(), "pivot");
-    applyConfig(m_rollerMotor, rollerConfig(), "roller");
+    pivotConfigs();
+    rollerConfigs();
 
-    // Seed the encoder with the pivot's known resting angle at boot.
-    m_pivotMotor.setPosition(kPivotStartingAngle.in(Rotations));
+    m_pivotMotor.setPosition(m_setPosition);
+    m_pivotMotor.setControl(m_pvRequest.withPosition(m_setPosition));
 
     m_sim = RobotBase.isSimulation() ? new IntakeSim(m_pivotMotor, m_rollerMotor) : null;
-
-    setDefaultCommand(idle());
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Commands
+  // Getters
   // ---------------------------------------------------------------------------------------------
 
-  /**
-   * Moves the pivot to an angle. Finishes once the pivot is within tolerance; the TalonFX keeps
-   * holding that angle afterward. If the pivot isn't there within {@link
-   * frc.robot.constants.IntakeConstants#kPivotMoveTimeout}, the command ends anyway and raises a
-   * Driver Station alert, so a jam can't stall an auto.
-   *
-   * @param target pivot angle (0 = horizontal); clamped to the soft limits
-   */
+  public Angle getPivotAngle() {
+    return Rotations.of(m_pivotMotor.getPosition().getValueAsDouble());
+  }
+
+  public Angle getPivotTarget() {
+    return Rotations.of(m_setPosition);
+  }
+
+  public double getPivotVelocityRps() {
+    return m_pivotMotor.getVelocity().getValueAsDouble();
+  }
+
+  public double getPivotStator() {
+    return m_pivotMotor.getStatorCurrent().getValueAsDouble();
+  }
+
+  public double getPivotSupply() {
+    return m_pivotMotor.getSupplyCurrent().getValueAsDouble();
+  }
+
+  public double getRollerVelocityRps() {
+    return m_rollerMotor.getVelocity().getValueAsDouble();
+  }
+
+  public double getRollerAppliedVolts() {
+    return m_rollerMotor.getMotorVoltage().getValueAsDouble();
+  }
+
+  public double getRollerPositionRotations() {
+    return m_rollerMotor.getPosition().getValueAsDouble();
+  }
+
+  public double getRollerStator() {
+    return m_rollerMotor.getStatorCurrent().getValueAsDouble();
+  }
+
+  public double getRollerSupply() {
+    return m_rollerMotor.getSupplyCurrent().getValueAsDouble();
+  }
+
+  public boolean atSetpoint() {
+    return isPivotNear(m_setPosition);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Direct control
+  // ---------------------------------------------------------------------------------------------
+
+  public void setPivotPosition(Angle target) {
+    m_setPosition = clampRotations(target.in(Rotations));
+    m_pivotMotor.setControl(m_pvRequest.withPosition(m_setPosition));
+  }
+
+  public void setRollerVoltage(double volts) {
+    m_setVoltage = volts;
+    m_rollerMotor.setControl(m_voRequest.withOutput(m_setVoltage));
+  }
+
+  public void stopRoller() {
+    setRollerVoltage(0.0);
+  }
+
+  public void holdCurrentPivotAngle() {
+    m_setPosition = clampRotations(m_pivotMotor.getPosition().getValueAsDouble());
+    m_pivotMotor.setControl(m_pvRequest.withPosition(m_setPosition));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Commands (Commands v3)
+  // ---------------------------------------------------------------------------------------------
+
   public Command setPositionCmd(Angle target) {
-    double targetRotations = clampToSoftLimits(target);
+    double targetRot = clampRotations(target.in(Rotations));
 
     return run(coroutine -> {
-          setPivotTarget(targetRotations);
-          var result = coroutine.waitUntil(() -> isPivotNear(targetRotations), kPivotMoveTimeout);
+          setPivotPosition(Rotations.of(targetRot));
+          var result = coroutine.waitUntil(() -> isPivotNear(targetRot), kPivotMoveTimeout);
           m_pivotTimeoutAlert.set(result.timedOut());
         })
-        .named("Intake.SetPosition[" + formatDegrees(targetRotations) + "]");
+        .named("Intake.SetPosition[" + String.format("%.1f deg", targetRot * 360.0) + "]");
   }
 
-  /**
-   * Runs the roller at a fixed voltage until canceled, then stops the roller. Doesn't touch the
-   * pivot, so it stays wherever it was last sent.
-   *
-   * @param voltage roller voltage; positive is intake direction
-   */
   public Command setVoltageCmd(Voltage voltage) {
     double volts = voltage.in(Volts);
 
     return run(coroutine -> {
-          setRollerVolts(volts);
+          setRollerVoltage(volts);
           coroutine.park();
         })
         .whenExited(this::stopRoller)
-        .named("Intake.SetVoltage[" + formatVolts(volts) + "]");
+        .named("Intake.SetVoltage[" + String.format("%.1f V", volts) + "]");
   }
 
-  /**
-   * Sends the pivot to an angle and runs the roller at a voltage at the same time. Runs until
-   * canceled; on exit the roller stops and the pivot keeps holding its target.
-   *
-   * @param target pivot angle (0 = horizontal); clamped to the soft limits
-   * @param voltage roller voltage; positive is intake direction
-   */
   public Command setPositionAndVoltageCmd(Angle target, Voltage voltage) {
-    double targetRotations = clampToSoftLimits(target);
+    double targetRot = clampRotations(target.in(Rotations));
     double volts = voltage.in(Volts);
 
     return run(coroutine -> {
-          setPivotTarget(targetRotations);
-          setRollerVolts(volts);
+          setPivotPosition(Rotations.of(targetRot));
+          setRollerVoltage(volts);
           coroutine.park();
         })
         .whenExited(this::stopRoller)
         .named(
             "Intake.SetPositionAndVoltage["
-                + formatDegrees(targetRotations)
-                + ", "
-                + formatVolts(volts)
+                + String.format("%.1f deg, %.1f V", targetRot * 360.0, volts)
                 + "]");
   }
 
-  /**
-   * Default command: stops the roller and leaves the pivot alone, so it keeps holding its last
-   * setpoint. Lowest priority, so any other intake command can take over.
-   */
   @Override
   public Command idle() {
     return run(coroutine -> {
@@ -155,50 +184,27 @@ public final class Intake implements Mechanism {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Periodic hooks (called by Robot)
+  // Periodic & Sim
   // ---------------------------------------------------------------------------------------------
 
-  /** Pulls fresh sensor data. Call once per loop, before the scheduler runs. */
-  public void refreshSignals() {
-    BaseStatusSignal.refreshAll(
-        m_pivotPosition,
-        m_pivotVelocity,
-        m_pivotVoltage,
-        m_pivotCurrent,
-        m_rollerPosition,
-        m_rollerVelocity,
-        m_rollerVoltage,
-        m_rollerCurrent);
-  }
-
-  /**
-   * Makes the pivot hold wherever it is right now. Called while disabled, so that enabling never
-   * snaps the pivot back to an old setpoint if it was moved by hand.
-   */
-  public void holdCurrentPivotAngle() {
-    double here = m_pivotPosition.getValueAsDouble();
-    setPivotTarget(
-        Math.max(
-            kPivotReverseLimit.in(Rotations), Math.min(kPivotForwardLimit.in(Rotations), here)));
-  }
-
-  /** Publishes intake state under /Telemetry/Intake. */
-  public void logTelemetry() {
+  public void periodic() {
     m_telemetry.log("Pivot/AngleDeg", getPivotAngle().in(Degrees));
     m_telemetry.log("Pivot/TargetDeg", getPivotTarget().in(Degrees));
-    m_telemetry.log("Pivot/AtTarget", isPivotNear(m_pivotRequest.Position));
-    m_telemetry.log("Pivot/VelocityDegPerSec", m_pivotVelocity.getValueAsDouble() * 360.0);
-    m_telemetry.log("Pivot/AppliedVolts", m_pivotVoltage.getValueAsDouble());
-    m_telemetry.log("Pivot/StatorAmps", m_pivotCurrent.getValueAsDouble());
+    m_telemetry.log("Pivot/AtTarget", atSetpoint());
+    m_telemetry.log("Pivot/VelocityDegPerSec", getPivotVelocityRps() * 360.0);
+    m_telemetry.log("Pivot/AppliedVolts", m_pivotMotor.getMotorVoltage().getValueAsDouble());
+    m_telemetry.log("Pivot/StatorAmps", getPivotStator());
+    m_telemetry.log("Pivot/SupplyAmps", getPivotSupply());
+
     m_telemetry.log("Roller/VelocityRps", getRollerVelocityRps());
     m_telemetry.log("Roller/AppliedVolts", getRollerAppliedVolts());
-    m_telemetry.log("Roller/StatorAmps", m_rollerCurrent.getValueAsDouble());
+    m_telemetry.log("Roller/StatorAmps", getRollerStator());
+    m_telemetry.log("Roller/SupplyAmps", getRollerSupply());
 
     List<Command> running = getRunningCommands();
     m_telemetry.log("ActiveCommand", running.isEmpty() ? "none" : running.get(0).name());
   }
 
-  /** Steps the physics model. Only does anything in simulation. */
   public void updateSim(double dtSeconds) {
     if (m_sim != null) {
       m_sim.update(dtSeconds);
@@ -206,120 +212,57 @@ public final class Intake implements Mechanism {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // State
+  // Configs & helpers
   // ---------------------------------------------------------------------------------------------
 
-  public Angle getPivotAngle() {
-    return Rotations.of(m_pivotPosition.getValueAsDouble());
+  private boolean isPivotNear(double targetRot) {
+    return Math.abs(m_pivotMotor.getPosition().getValueAsDouble() - targetRot)
+        <= kPivotTolerance.in(Rotations);
   }
 
-  /** Last pivot setpoint sent to the TalonFX. */
-  public Angle getPivotTarget() {
-    return Rotations.of(m_pivotRequest.Position);
-  }
-
-  public double getRollerVelocityRps() {
-    return m_rollerVelocity.getValueAsDouble();
-  }
-
-  public double getRollerAppliedVolts() {
-    return m_rollerVoltage.getValueAsDouble();
-  }
-
-  /** Roller angle in rotations; used to draw the spinning roller. */
-  public double getRollerPositionRotations() {
-    return m_rollerPosition.getValueAsDouble();
-  }
-
-  // ---------------------------------------------------------------------------------------------
-  // Hardware helpers
-  // ---------------------------------------------------------------------------------------------
-
-  private void setPivotTarget(double rotations) {
-    m_pivotMotor.setControl(m_pivotRequest.withPosition(rotations));
-  }
-
-  private void setRollerVolts(double volts) {
-    m_rollerMotor.setControl(m_rollerRequest.withOutput(volts));
-  }
-
-  private void stopRoller() {
-    setRollerVolts(0.0);
-  }
-
-  private boolean isPivotNear(double targetRotations) {
-    double current = m_pivotPosition.getValueAsDouble();
-    return Math.abs(current - targetRotations) <= kPivotTolerance.in(Rotations);
-  }
-
-  /**
-   * Clamps a target inside the soft limits. Without this, an out-of-range target could never be
-   * reached and setPositionCmd would always time out.
-   */
-  private static double clampToSoftLimits(Angle target) {
-    double rotations = target.in(Rotations);
+  private static double clampRotations(double rotations) {
     return Math.max(
         kPivotReverseLimit.in(Rotations), Math.min(kPivotForwardLimit.in(Rotations), rotations));
   }
 
-  private static String formatDegrees(double rotations) {
-    return String.format("%.1f deg", rotations * 360.0);
+  private void pivotConfigs() {
+    TalonFXConfigurator config = m_pivotMotor.getConfigurator();
+
+    config.apply(
+        new CurrentLimitsConfigs()
+            .withStatorCurrentLimit(kPivotStatorLimit.in(Amps))
+            .withStatorCurrentLimitEnable(true));
+
+    config.apply(
+        new Slot0Configs()
+            .withKP(kPivotP)
+            .withKI(kPivotI)
+            .withKD(kPivotD)
+            .withKG(kPivotG)
+            .withGravityType(GravityTypeValue.Arm_Cosine));
+
+    config.apply(
+        new SoftwareLimitSwitchConfigs()
+            .withForwardSoftLimitThreshold(kPivotForwardLimit.in(Rotations))
+            .withReverseSoftLimitThreshold(kPivotReverseLimit.in(Rotations))
+            .withForwardSoftLimitEnable(true)
+            .withReverseSoftLimitEnable(true));
+
+    config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kPivotGearRatio));
+    config.apply(new MotorOutputConfigs().withInverted(kPivotInverted));
+    m_pivotMotor.setNeutralMode(NeutralModeValue.Brake);
   }
 
-  private static String formatVolts(double volts) {
-    return String.format("%.1f V", volts);
-  }
+  private void rollerConfigs() {
+    TalonFXConfigurator config = m_rollerMotor.getConfigurator();
 
-  private static TalonFXConfiguration pivotConfig() {
-    var config = new TalonFXConfiguration();
+    config.apply(
+        new CurrentLimitsConfigs()
+            .withStatorCurrentLimit(kRollerStatorLimit.in(Amps))
+            .withStatorCurrentLimitEnable(true));
 
-    config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-    config.MotorOutput.Inverted = kPivotInverted;
-
-    // Report position in pivot rotations instead of rotor rotations.
-    config.Feedback.SensorToMechanismRatio = kPivotGearRatio;
-
-    config.Slot0.kP = kPivotP;
-    config.Slot0.kI = kPivotI;
-    config.Slot0.kD = kPivotD;
-    config.Slot0.kG = kPivotG;
-    config.Slot0.GravityType = GravityTypeValue.Arm_Cosine;
-
-    config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-    config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = kPivotForwardLimit.in(Rotations);
-    config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-    config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = kPivotReverseLimit.in(Rotations);
-
-    config.CurrentLimits.StatorCurrentLimit = kPivotStatorLimit.in(Amps);
-    config.CurrentLimits.StatorCurrentLimitEnable = true;
-
-    return config;
-  }
-
-  private static TalonFXConfiguration rollerConfig() {
-    var config = new TalonFXConfiguration();
-
-    config.MotorOutput.NeutralMode = NeutralModeValue.Coast;
-    config.MotorOutput.Inverted = kRollerInverted;
-
-    // Report velocity in roller rotations instead of rotor rotations.
-    config.Feedback.SensorToMechanismRatio = kRollerGearRatio;
-
-    config.CurrentLimits.StatorCurrentLimit = kRollerStatorLimit.in(Amps);
-    config.CurrentLimits.StatorCurrentLimitEnable = true;
-
-    return config;
-  }
-
-  /** Applies a config, retrying a few times since a single apply can fail on a busy bus. */
-  private static void applyConfig(TalonFX motor, TalonFXConfiguration config, String label) {
-    StatusCode status = StatusCode.StatusCodeNotInitialized;
-    for (int i = 0; i < 5; i++) {
-      status = motor.getConfigurator().apply(config);
-      if (status.isOK()) {
-        return;
-      }
-    }
-    System.err.println("Intake " + label + " config failed: " + status);
+    config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kRollerGearRatio));
+    config.apply(new MotorOutputConfigs().withInverted(kRollerInverted));
+    m_rollerMotor.setNeutralMode(NeutralModeValue.Coast);
   }
 }

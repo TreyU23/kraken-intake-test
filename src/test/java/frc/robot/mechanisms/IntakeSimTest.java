@@ -33,6 +33,7 @@ class IntakeSimTest {
   static void setUp() {
     assertTrue(HAL.initialize(), "HAL failed to initialize");
     s_intake = new Intake();
+    s_intake.setDefaultCommand(s_intake.idle());
 
     DriverStationSim.setEnabled(true);
     DriverStationSim.notifyNewData();
@@ -120,8 +121,8 @@ class IntakeSimTest {
 
   /** One robot loop: same order as Robot.robotPeriodic, then step the physics. */
   private static void loopOnce() {
-    s_intake.refreshSignals();
     scheduler().run();
+    s_intake.periodic();
     s_intake.updateSim(kLoopSeconds);
     Timer.delay(kLoopSeconds);
   }

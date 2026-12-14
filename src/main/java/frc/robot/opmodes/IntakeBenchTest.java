@@ -23,8 +23,9 @@ import org.wpilib.opmode.Teleop;
 @Teleop(name = "Intake Bench Test", description = "Gamepad test of all intake commands")
 public class IntakeBenchTest implements OpMode {
   public IntakeBenchTest(Robot robot) {
-    var intake = robot.intake;
-    var pad = robot.driver;
+    var container = robot.getRobotContainer();
+    var intake = container.getIntake();
+    var pad = container.getDriverController();
 
     pad.faceDown().onTrue(intake.setPositionCmd(kPivotDeployedAngle));
     pad.faceRight().onTrue(intake.setPositionCmd(kPivotMidAngle));
