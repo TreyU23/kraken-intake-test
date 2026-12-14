@@ -34,6 +34,10 @@ final class TurretSim {
     m_motorSim.Orientation = orientationFor(kMotorInverted);
     m_cancoder10TSim.Orientation = ChassisReference.CounterClockwise_Positive;
     m_cancoder11TSim.Orientation = ChassisReference.Clockwise_Positive;
+    double battery = RobotController.getBatteryVoltage();
+    m_motorSim.setSupplyVoltage(battery);
+    m_cancoder10TSim.setSupplyVoltage(battery);
+    m_cancoder11TSim.setSupplyVoltage(battery);
 
     DCMotor kraken = DCMotor.getKrakenX60Foc(1);
 

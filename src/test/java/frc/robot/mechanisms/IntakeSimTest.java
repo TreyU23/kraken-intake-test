@@ -154,10 +154,9 @@ class IntakeSimTest {
     return s_intake.getPivotAngle().in(Degrees);
   }
 
-  /** One robot loop: same order as Robot.robotPeriodic, then step the physics. */
+  /** One robot loop: run the scheduler, then step the physics. */
   private static void loopOnce() {
     scheduler().run();
-    s_intake.periodic();
     s_intake.updateSim(kLoopSeconds);
     Timer.delay(kLoopSeconds);
   }

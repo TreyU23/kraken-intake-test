@@ -33,6 +33,9 @@ final class ShooterSim {
 
     m_hoodSim.Orientation = orientationFor(kHoodInverted);
     m_flywheelSim.Orientation = orientationFor(kFlywheelInverted);
+    double battery = RobotController.getBatteryVoltage();
+    m_hoodSim.setSupplyVoltage(battery);
+    m_flywheelSim.setSupplyVoltage(battery);
 
     DCMotor kraken = DCMotor.getKrakenX60Foc(1);
 

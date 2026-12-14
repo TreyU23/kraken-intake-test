@@ -37,6 +37,9 @@ final class IntakeSim {
     // Sim state ignores the user-level Inverted setting but follows Orientation, so match them.
     m_pivotSim.Orientation = orientationFor(kPivotInverted);
     m_rollerSim.Orientation = orientationFor(kRollerInverted);
+    double battery = RobotController.getBatteryVoltage();
+    m_pivotSim.setSupplyVoltage(battery);
+    m_rollerSim.setSupplyVoltage(battery);
 
     // Phoenix simulates Pro features without a license, so model the FOC curve.
     DCMotor kraken = DCMotor.getKrakenX60Foc(1);

@@ -120,7 +120,6 @@ class ShooterSimTest {
 
   private static void loopOnce() {
     scheduler().run();
-    s_shooter.periodic();
     s_shooter.updateSim(kLoopSeconds);
     Timer.delay(kLoopSeconds);
   }

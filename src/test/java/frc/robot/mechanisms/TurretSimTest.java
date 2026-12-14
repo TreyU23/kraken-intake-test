@@ -140,7 +140,6 @@ class TurretSimTest {
 
   private static void loopOnce() {
     scheduler().run();
-    s_turret.periodic();
     s_turret.updateSim(kLoopSeconds);
     Timer.delay(kLoopSeconds);
   }
