@@ -231,7 +231,9 @@ public final class Intake implements Mechanism {
     config.apply(
         new CurrentLimitsConfigs()
             .withStatorCurrentLimit(kPivotStatorLimit.in(Amps))
-            .withStatorCurrentLimitEnable(true));
+            .withSupplyCurrentLimit(kPivotSupplyLimit.in(Amps))
+            .withStatorCurrentLimitEnable(true)
+            .withSupplyCurrentLimitEnable(true));
 
     config.apply(
         new Slot0Configs()
@@ -259,7 +261,9 @@ public final class Intake implements Mechanism {
     config.apply(
         new CurrentLimitsConfigs()
             .withStatorCurrentLimit(kRollerStatorLimit.in(Amps))
-            .withStatorCurrentLimitEnable(true));
+            .withSupplyCurrentLimit(kRollerSupplyLimit.in(Amps))
+            .withStatorCurrentLimitEnable(true)
+            .withSupplyCurrentLimitEnable(true));
 
     config.apply(new FeedbackConfigs().withSensorToMechanismRatio(kRollerGearRatio));
     config.apply(new MotorOutputConfigs().withInverted(kRollerInverted));

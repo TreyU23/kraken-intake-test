@@ -65,13 +65,48 @@ class IntakeSimTest {
 
   @Test
   void setPositionCmdClampsOutOfRangeTargets() {
-    Command command = s_intake.setPositionCmd(Degrees.of(400));
-    scheduler().schedule(command);
+    Command forwardCmd = s_intake.setPositionCmd(Degrees.of(400));
+    scheduler().schedule(forwardCmd);
 
     assertTrue(
-        loopUntil(() -> !scheduler().isScheduledOrRunning(command), 3.0),
-        "clamped setPositionCmd never finished; pivot at " + pivotDeg() + " deg");
+        loopUntil(() -> !scheduler().isScheduledOrRunning(forwardCmd), 3.0),
+        "clamped forward setPositionCmd never finished; pivot at " + pivotDeg() + " deg");
     assertEquals(kPivotForwardLimit.in(Degrees), pivotDeg(), kPivotToleranceDeg);
+
+    Command reverseCmd = s_intake.setPositionCmd(Degrees.of(-90));
+    scheduler().schedule(reverseCmd);
+
+    assertTrue(
+        loopUntil(() -> !scheduler().isScheduledOrRunning(reverseCmd), 3.0),
+        "clamped reverse setPositionCmd never finished; pivot at " + pivotDeg() + " deg");
+    assertEquals(kPivotReverseLimit.in(Degrees), pivotDeg(), kPivotToleranceDeg);
+  }
+
+  @Test
+  void holdCurrentPivotAngleTracksMeasuredAngle() {
+    Command move = s_intake.setPositionCmd(kPivotMidAngle);
+    scheduler().schedule(move);
+    assertTrue(
+        loopUntil(() -> !scheduler().isScheduledOrRunning(move), 3.0),
+        "move to mid never finished; pivot at " + pivotDeg() + " deg");
+
+    s_intake.holdCurrentPivotAngle();
+    assertEquals(pivotDeg(), s_intake.getPivotTarget().in(Degrees), kPivotToleranceDeg);
+  }
+
+  @Test
+  void idleTakesOverAfterCommandCancels() {
+    Command rollerCmd = s_intake.setVoltageCmd(kRollerIntakeVoltage);
+    scheduler().schedule(rollerCmd);
+    loopFor(0.2);
+    assertTrue(scheduler().isRunning(rollerCmd));
+
+    scheduler().cancel(rollerCmd);
+    loopFor(0.1);
+    assertTrue(
+        !s_intake.getRunningCommands().isEmpty()
+            && s_intake.getRunningCommands().get(0).name().equals("Intake.Idle"),
+        "expected Intake.Idle to take over after cancel");
   }
 
   @Test

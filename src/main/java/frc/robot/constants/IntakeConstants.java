@@ -87,6 +87,7 @@ public final class IntakeConstants {
   public static final double kPivotG = kPivotArmAttached ? kPivotGWithArm : 0.0;
 
   public static final Current kPivotStatorLimit = Amps.of(40.0);
+  public static final Current kPivotSupplyLimit = Amps.of(20.0);
 
   // ---------------------------------------------------------------------------------------------
   // Roller (voltage control)
@@ -99,6 +100,8 @@ public final class IntakeConstants {
 
   /** Kept low for bench testing. Raise for a real intake once it's proven out. */
   public static final Current kRollerStatorLimit = Amps.of(40.0);
+
+  public static final Current kRollerSupplyLimit = Amps.of(30.0);
 
   public static final Voltage kRollerIntakeVoltage = Volts.of(8.0);
   public static final Voltage kRollerEjectVoltage = Volts.of(-6.0);
