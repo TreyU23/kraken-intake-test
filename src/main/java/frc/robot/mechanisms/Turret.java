@@ -1,17 +1,12 @@
 package frc.robot.mechanisms;
 
-import static org.wpilib.units.Units.Rotations;
 import static org.wpilib.units.Units.Volts;
 import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.epilogue.Logged;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.util.MathUtil;
-import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.Voltage;
-import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.configs.FeedbackConfigs;
 import com.ctre.phoenix6.configs.MagnetSensorConfigs;

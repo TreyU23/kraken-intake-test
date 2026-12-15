@@ -22,7 +22,7 @@ public final class IntakeConstants {
     public static final double kReverseLimit = -5.0;
 
     public static final double kGearRatio = 25.0;
-    public static final double kTolerance = 0.10;
+    public static final double kTolerance = 2.0;
     public static final InvertedValue kInvertedValue = InvertedValue.CounterClockwise_Positive;
 
     public static final double kStartingPosition = 90.0;

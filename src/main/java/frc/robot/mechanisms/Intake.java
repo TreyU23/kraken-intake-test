@@ -5,6 +5,7 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.epilogue.Logged;
 import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.util.Units;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.configs.FeedbackConfigs;
 import com.ctre.phoenix6.configs.MotorOutputConfigs;
@@ -33,11 +34,12 @@ public final class Intake implements Mechanism {
     armConfigs();
     rollerConfigs();
 
-    m_arm.setPosition(Arm.kStartingPosition);
+    m_arm.setPosition(Units.degreesToRotations(Arm.kStartingPosition));
   }
 
+  // Arm positions are in degrees everywhere in this class; the TalonFX itself uses rotations.
   public double getPosition() {
-    return m_arm.getPosition().getValueAsDouble();
+    return Units.rotationsToDegrees(m_arm.getPosition().getValueAsDouble());
   }
 
   public double getVelocity() {
@@ -60,13 +62,17 @@ public final class Intake implements Mechanism {
     return m_roller.getSupplyCurrent().getValueAsDouble();
   }
 
+  public double getSetPosition() {
+    return m_setPosition;
+  }
+
   public boolean atSetpoint() {
     return MathUtil.isNear(m_setPosition, getPosition(), Arm.kTolerance);
   }
 
   public void setPosition(double position) {
     m_setPosition = Math.clamp(position, Arm.kReverseLimit, Arm.kForwardLimit);
-    m_arm.setControl(m_pvRequest.withPosition(m_setPosition));
+    m_arm.setControl(m_pvRequest.withPosition(Units.degreesToRotations(m_setPosition)));
   }
 
   public void setVoltage(double volts) {
@@ -75,13 +81,14 @@ public final class Intake implements Mechanism {
   }
 
   public void stopRoller() {
+    m_setVoltage = 0.0;
     m_roller.stopMotor();
   }
 
   public Command setPositionCmd(double position) {
     return run(coroutine -> {
       setPosition(position);
-      coroutine.waitUntil(() -> atSetpoint());
+      coroutine.park();
     })
         .whenExited(() -> setPosition(Arm.kHomePosition))
         .named("Intake setPositionCmd" + Double.toString(position));
@@ -97,11 +104,16 @@ public final class Intake implements Mechanism {
   }
 
   public Command setIntakeCmd(double position, double voltage) {
+    // Don't fork setPositionCmd and setVoltageCmd here: both require Intake, so the second cancels the first.
     return run(coroutine -> {
-      coroutine.fork(setPositionCmd(position));
-      coroutine.fork(setVoltageCmd(voltage));
+      setPosition(position);
+      setVoltage(voltage);
       coroutine.park();
     })
+        .whenExited(() -> {
+          setPosition(Arm.kHomePosition);
+          stopRoller();
+        })
         .named("Intake setIntakeCmd" + Double.toString(position) + Double.toString(voltage));
   }
 
@@ -118,12 +130,12 @@ public final class Intake implements Mechanism {
         .withKP(Arm.kP)
         .withKI(Arm.kI)
         .withKD(Arm.kD)
-        .withKG(Arm.kGearRatio)
+        .withKG(Arm.kG)
         .withGravityType(GravityTypeValue.Arm_Cosine));
 
     config.apply(new SoftwareLimitSwitchConfigs()
-        .withForwardSoftLimitThreshold(Arm.kForwardLimit)
-        .withReverseSoftLimitThreshold(Arm.kReverseLimit)
+        .withForwardSoftLimitThreshold(Units.degreesToRotations(Arm.kForwardLimit))
+        .withReverseSoftLimitThreshold(Units.degreesToRotations(Arm.kReverseLimit))
         .withForwardSoftLimitEnable(true)
         .withReverseSoftLimitEnable(true));
 
